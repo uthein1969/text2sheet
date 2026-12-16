@@ -1,0 +1,6 @@
+{
+  "name": "Text2Sheet",
+  "description": "Text ဖိုင်များမှ အချက်အလက်များကို Column များခွဲထုတ်ပြီး Excel ဖိုင် Sheet အသစ်အဖြစ် တိုက်ရိုက်ပို့ဆောင်နိုင်သော Web App",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
