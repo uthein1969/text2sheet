@@ -24,6 +24,7 @@ import {
   inspectExistingWorkbook,
   sanitizeSheetName,
 } from './lib/excelExporter';
+import { SAMPLE_FALLBACK_TEXT } from './lib/sampleData';
 import { Sidebar } from './components/Sidebar';
 import { ColumnManager } from './components/ColumnManager';
 import { DataGrid } from './components/DataGrid';
@@ -95,11 +96,18 @@ export default function App() {
   const loadSampleFile = useCallback(async () => {
     setIsLoadingSample(true);
     try {
-      const response = await fetch(SAMPLE_FILE_URL);
-      if (!response.ok) {
-        throw new Error('နမူနာဖိုင် ဖတ်ရှုမရပါ');
+      let text = SAMPLE_FALLBACK_TEXT;
+      try {
+        const response = await fetch(SAMPLE_FILE_URL);
+        if (response.ok) {
+          const fetched = await response.text();
+          if (fetched.trim() && !fetched.trimStart().toLowerCase().startsWith('<!doctype html')) {
+            text = fetched;
+          }
+        }
+      } catch {
+        // Use embedded fallback sample text if external asset is unavailable
       }
-      const text = await response.text();
       setRawText(text);
       setSourceFileName(SAMPLE_FILE_NAME);
       setSheetName('Data_14122026');
@@ -108,12 +116,10 @@ export default function App() {
       }
       setSearchQuery('');
       setFilterMode('all');
-    } catch {
-      showNotice('error', 'နမူနာ Text ဖိုင်ကို ဖတ်ရှုရာတွင် အခက်အခဲ ဖြစ်ပေါ်နေပါသည်။');
     } finally {
       setIsLoadingSample(false);
     }
-  }, [existingWorkbook, showNotice]);
+  }, [existingWorkbook]);
 
   useEffect(() => {
     loadSampleFile();
