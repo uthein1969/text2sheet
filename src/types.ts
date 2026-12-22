@@ -9,6 +9,8 @@ export interface ParseOptions {
   // Myanmar Person Record mode options
   splitAlias: boolean;
   extractNotes: boolean;
+  extractRaceReligion: boolean;
+  extractAddress: boolean;
   splitNrcDetails: boolean;
   normalizeU: boolean;
   normalizeNrcSpacing: boolean;

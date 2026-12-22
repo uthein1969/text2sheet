@@ -75,7 +75,10 @@ function extractNrcs(text: string, options: ParseOptions): ExtractedNrc[] {
   return results;
 }
 
-export function buildMyanmarColumns(options: ParseOptions): ColumnDef[] {
+export function buildMyanmarColumns(
+  options: ParseOptions,
+  detected?: { hasRaceReligion: boolean; hasAddress: boolean }
+): ColumnDef[] {
   const cols: ColumnDef[] = [
     { id: 'serial', label: 'စဉ်', visible: true, align: 'center', isNumeric: true, minWidth: 68 },
     {
@@ -83,7 +86,7 @@ export function buildMyanmarColumns(options: ParseOptions): ColumnDef[] {
       label: 'အမည်',
       visible: true,
       align: 'left',
-      minWidth: options.splitAlias ? 160 : 260,
+      minWidth: options.splitAlias ? 160 : 250,
     },
   ];
 
@@ -102,7 +105,7 @@ export function buildMyanmarColumns(options: ParseOptions): ColumnDef[] {
     label: 'အဘအမည်',
     visible: true,
     align: 'left',
-    minWidth: 170,
+    minWidth: 160,
   });
 
   cols.push({
@@ -110,7 +113,7 @@ export function buildMyanmarColumns(options: ParseOptions): ColumnDef[] {
     label: 'နိုင်ငံသားစိစစ်ရေးကတ်အမှတ်',
     visible: true,
     align: 'left',
-    minWidth: 240,
+    minWidth: 230,
   });
 
   if (options.splitNrcDetails) {
@@ -118,6 +121,26 @@ export function buildMyanmarColumns(options: ParseOptions): ColumnDef[] {
       { id: 'nrc_state', label: 'တိုင်း/ပြည်နယ်ကုဒ်', visible: true, align: 'center', isNumeric: true, minWidth: 120 },
       { id: 'nrc_township', label: 'မြို့နယ်ကုဒ်', visible: true, align: 'center', minWidth: 110 }
     );
+  }
+
+  if (options.extractRaceReligion && (!detected || detected.hasRaceReligion)) {
+    cols.push({
+      id: 'race_religion',
+      label: 'လူမျိုး/ဘာသာ',
+      visible: true,
+      align: 'left',
+      minWidth: 135,
+    });
+  }
+
+  if (options.extractAddress && (!detected || detected.hasAddress)) {
+    cols.push({
+      id: 'address',
+      label: 'နေရပ်လိပ်စာ',
+      visible: true,
+      align: 'left',
+      minWidth: 320,
+    });
   }
 
   if (options.extractNotes) {
@@ -133,6 +156,57 @@ export function buildMyanmarColumns(options: ParseOptions): ColumnDef[] {
   return cols;
 }
 
+const RELIGION_PATTERN =
+  /(ဗုဒ္ဓ|ခရစ်ယာန်|အစ္စလာမ်|ဟိန္ဒူ|နတ်|ဘာသာမဲ့|ဘာသာ|Buddhist|Christian|Islam|Muslim|Hindu)/i;
+
+const ETHNICITY_PATTERN =
+  /^(ဗမာ|ကချင်|ကယား|ကရင်|ချင်း|မွန်|ရခိုင်|ရှမ်း|တရုတ်|အိန္ဒိယ|ပအိုဝ်း|ပလောင်|ဝ|နာဂ|လီဆူ|ကိုးကန့်|ဓနု|အင်းသား|တောင်ရိုး|ဂေါ်ရခါး|ကဒူး|ကနန်း|မရူ|လရှီ|အဇီး|ရဝမ်|Bamar|Burmese|Shan|Chin|Kachin|Karen|Kayah|Mon|Rakhine)(\s*[\/+]\s*.*)?$/i;
+
+const ADDRESS_INDICATOR_PATTERN =
+  /(ရပ်ကွက်|ကျေးရွာ|ရွာ|မြို့နယ်|မြို့|တိုင်းဒေသကြီး|ပြည်နယ်|လမ်း|အမှတ်|တိုက်|အခန်း|Ward|Village|Township|Street|Road)/i;
+
+function isRaceReligionSegment(segment: string): boolean {
+  const cleaned = cleanEdgePunctuation(segment);
+  if (!cleaned || cleaned.length > 40) return false;
+  if (ADDRESS_INDICATOR_PATTERN.test(cleaned)) return false;
+  if (RELIGION_PATTERN.test(cleaned)) return true;
+  if (ETHNICITY_PATTERN.test(cleaned)) return true;
+  return false;
+}
+
+function extractPostNrcDetails(afterNrcRaw: string): { raceReligion: string; address: string } {
+  const cleanedRaw = cleanEdgePunctuation(afterNrcRaw);
+  if (!cleanedRaw) {
+    return { raceReligion: '', address: '' };
+  }
+
+  // Split by Myanmar comma (၊) or ASCII comma (,)
+  const rawSegments = cleanedRaw
+    .split(/[၊,]/)
+    .map((s) =>
+      cleanEdgePunctuation(
+        s.replace(/^(?:လူမျိုး\s*\/\s*ဘာသာ|လူမျိုး|ဘာသာ|နေရပ်လိပ်စာ|လိပ်စာ)\s*[:\-]?\s*/i, '')
+      )
+    )
+    .filter(Boolean);
+
+  if (rawSegments.length === 0) {
+    return { raceReligion: '', address: '' };
+  }
+
+  if (isRaceReligionSegment(rawSegments[0])) {
+    return {
+      raceReligion: rawSegments[0],
+      address: rawSegments.slice(1).join(' ၊ '),
+    };
+  }
+
+  return {
+    raceReligion: '',
+    address: rawSegments.join(' ၊ '),
+  };
+}
+
 function formatNameTextSpacing(text: string): string {
   return cleanEdgePunctuation(
     text
@@ -144,13 +218,14 @@ function formatNameTextSpacing(text: string): string {
 
 function parseMyanmarRecords(rawText: string, options: ParseOptions): ParseResult {
   const lines = rawText.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
-  const columns = buildMyanmarColumns(options);
   const rows: ParsedRow[] = [];
 
   let withAlias = 0;
   let withNotes = 0;
   let multipleNrc = 0;
   let needsReview = 0;
+  let hasAnyRaceReligion = false;
+  let hasAnyAddress = false;
 
   let autoSerial = 1;
   const serialSuffix = options.numeralStyle === 'myanmar' ? '။' : '.';
@@ -187,11 +262,15 @@ function parseMyanmarRecords(rawText: string, options: ParseOptions): ParseResul
       flags.push('missing_nrc');
     }
 
-    // 3. Remove NRC section (and optional "နိုင်ငံသားစိစစ်ရေးကတ်အမှတ်" labels) to isolate Name + Father
+    // 3. Split line around NRC: Name+Father before first NRC, Race/Religion + Address after last NRC
     let personAndFather = remainder;
+    let afterNrcRaw = '';
     if (nrcs.length > 0) {
       personAndFather = remainder.slice(0, nrcs[0].index);
+      const lastNrc = nrcs[nrcs.length - 1];
+      afterNrcRaw = remainder.slice(lastNrc.index + lastNrc.length);
     }
+
     // Strip trailing NRC header text like "နိုင်ငံသားစိစစ်ရေးကတ်အမှတ်" or "မှတ်ပုံတင်အမှတ်"
     personAndFather = personAndFather.replace(
       /[၊။,\s]*(?:နိုင်ငံသားစိစစ်ရေးကတ်အမှတ်|နိုင်ငံသားစီစစ်ရေးကတ်အမှတ်|မှတ်ပုံတင်အမှတ်|NRC)\s*[၊။,:\-]*\s*$/i,
@@ -210,7 +289,15 @@ function parseMyanmarRecords(rawText: string, options: ParseOptions): ParseResul
       flags.push('missing_father');
     }
 
-    // 5. Extract parenthetical notes like (မမိ) from nameSection (if enabled)
+    // 5. Extract Race/Religion and Address after last NRC
+    const postNrc = extractPostNrcDetails(afterNrcRaw);
+    const raceReligionValue = postNrc.raceReligion;
+    const addressValue = postNrc.address;
+
+    if (raceReligionValue) hasAnyRaceReligion = true;
+    if (addressValue) hasAnyAddress = true;
+
+    // 6. Extract parenthetical notes like (မမိ), (မဖမ်းမိ) from nameSection (if enabled)
     const extractedNotes: string[] = [];
     if (options.extractNotes) {
       nameSection = nameSection.replace(/\(\s*([^()]+?)\s*\)/g, (full, inner: string) => {
@@ -229,7 +316,7 @@ function parseMyanmarRecords(rawText: string, options: ParseOptions): ParseResul
       withNotes++;
     }
 
-    // 6. Split primary Name and Aliases using "(ခ)" marker
+    // 7. Split primary Name and Aliases using "(ခ)" marker
     const aliasParts = nameSection
       .split(/\(\s*ခ\s*\)/)
       .map((part) => formatNameTextSpacing(part))
@@ -268,6 +355,8 @@ function parseMyanmarRecords(rawText: string, options: ParseOptions): ParseResul
       name: nameValue,
       father: fatherName,
       nrc: nrcValue,
+      race_religion: raceReligionValue,
+      address: addressValue,
     };
 
     if (options.splitAlias) {
@@ -288,6 +377,11 @@ function parseMyanmarRecords(rawText: string, options: ParseOptions): ParseResul
       cells,
       flags,
     });
+  });
+
+  const columns = buildMyanmarColumns(options, {
+    hasRaceReligion: hasAnyRaceReligion,
+    hasAddress: hasAnyAddress,
   });
 
   return {

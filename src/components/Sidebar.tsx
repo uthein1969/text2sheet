@@ -247,6 +247,26 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <label className="flex items-start gap-2.5 text-xs text-slate-700 cursor-pointer select-none">
               <input
                 type="checkbox"
+                checked={options.extractAddress}
+                onChange={(e) => updateOption('extractAddress', e.target.checked)}
+                className="mt-0.5 rounded border-slate-300 text-emerald-700 focus:ring-emerald-600"
+              />
+              <span>နေရပ်လိပ်စာ Column ခွဲထုတ်မည်</span>
+            </label>
+
+            <label className="flex items-start gap-2.5 text-xs text-slate-700 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={options.extractRaceReligion}
+                onChange={(e) => updateOption('extractRaceReligion', e.target.checked)}
+                className="mt-0.5 rounded border-slate-300 text-emerald-700 focus:ring-emerald-600"
+              />
+              <span>လူမျိုး/ဘာသာ Column ခွဲထုတ်မည်</span>
+            </label>
+
+            <label className="flex items-start gap-2.5 text-xs text-slate-700 cursor-pointer select-none">
+              <input
+                type="checkbox"
                 checked={options.splitAlias}
                 onChange={(e) => updateOption('splitAlias', e.target.checked)}
                 className="mt-0.5 rounded border-slate-300 text-emerald-700 focus:ring-emerald-600"

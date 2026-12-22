@@ -24,19 +24,21 @@ import {
   inspectExistingWorkbook,
   sanitizeSheetName,
 } from './lib/excelExporter';
-import { SAMPLE_FALLBACK_TEXT } from './lib/sampleData';
+import { SAMPLE_ADDRESS_FALLBACK_TEXT } from './lib/sampleData';
 import { Sidebar } from './components/Sidebar';
 import { ColumnManager } from './components/ColumnManager';
 import { DataGrid } from './components/DataGrid';
 import { RawTextEditor } from './components/RawTextEditor';
 
-const SAMPLE_FILE_URL = '/assets/aistudio/14122026_d9ef7403.txt';
-const SAMPLE_FILE_NAME = '14122026_d9ef7403.txt';
+const SAMPLE_FILE_URL = '/assets/aistudio/21122026_1ecfd5ed.txt';
+const SAMPLE_FILE_NAME = '21122026_1ecfd5ed.txt';
 
 const DEFAULT_OPTIONS: ParseOptions = {
   mode: 'myanmar_record',
   splitAlias: false,
   extractNotes: false,
+  extractRaceReligion: true,
+  extractAddress: true,
   splitNrcDetails: false,
   normalizeU: true,
   normalizeNrcSpacing: true,
@@ -75,9 +77,9 @@ export default function App() {
   // Excel target state
   const [exportTarget, setExportTarget] = useState<ExcelExportTarget>('new_file');
   const [existingWorkbook, setExistingWorkbook] = useState<ExistingWorkbookInfo | null>(null);
-  const [sheetName, setSheetName] = useState<string>('Data_14122026');
+  const [sheetName, setSheetName] = useState<string>('Data_21122026');
   const [overwriteExistingSheet, setOverwriteExistingSheet] = useState<boolean>(false);
-  const [outputFileName, setOutputFileName] = useState<string>('14122026_parsed.xlsx');
+  const [outputFileName, setOutputFileName] = useState<string>('21122026_parsed.xlsx');
 
   const [notice, setNotice] = useState<NoticeState | null>(null);
   const [copiedTsv, setCopiedTsv] = useState<boolean>(false);
@@ -96,7 +98,7 @@ export default function App() {
   const loadSampleFile = useCallback(async () => {
     setIsLoadingSample(true);
     try {
-      let text = SAMPLE_FALLBACK_TEXT;
+      let text = SAMPLE_ADDRESS_FALLBACK_TEXT;
       try {
         const response = await fetch(SAMPLE_FILE_URL);
         if (response.ok) {
@@ -110,9 +112,9 @@ export default function App() {
       }
       setRawText(text);
       setSourceFileName(SAMPLE_FILE_NAME);
-      setSheetName('Data_14122026');
+      setSheetName('Data_21122026');
       if (!existingWorkbook) {
-        setOutputFileName('14122026_parsed.xlsx');
+        setOutputFileName('21122026_parsed.xlsx');
       }
       setSearchQuery('');
       setFilterMode('all');
@@ -306,13 +308,48 @@ export default function App() {
     });
   }, []);
 
-  const handleAddCustomColumn = useCallback((label: string) => {
-    const id = `custom_${Date.now()}`;
-    setColumns((prev) => [
-      ...prev,
-      { id, label, visible: true, align: 'left', minWidth: 140 },
-    ]);
-  }, []);
+  const handleAddCustomColumn = useCallback(
+    (label: string) => {
+      const normalized = label.trim().toLowerCase();
+      // If user explicitly adds an Address or Race/Religion column, bind to the parsed data field
+      if (
+        options.mode === 'myanmar_record' &&
+        (normalized.includes('နေရပ်') || normalized.includes('လိပ်စာ') || normalized.includes('address'))
+      ) {
+        setOptions((prev) => ({ ...prev, extractAddress: true }));
+        setColumns((prev) => {
+          const exists = prev.some((c) => c.id === 'address');
+          if (exists) {
+            return prev.map((c) => (c.id === 'address' ? { ...c, label, visible: true } : c));
+          }
+          return [...prev, { id: 'address', label, visible: true, align: 'left', minWidth: 320 }];
+        });
+        return;
+      }
+
+      if (
+        options.mode === 'myanmar_record' &&
+        (normalized.includes('လူမျိုး') || normalized.includes('ဘာသာ') || normalized.includes('religion'))
+      ) {
+        setOptions((prev) => ({ ...prev, extractRaceReligion: true }));
+        setColumns((prev) => {
+          const exists = prev.some((c) => c.id === 'race_religion');
+          if (exists) {
+            return prev.map((c) => (c.id === 'race_religion' ? { ...c, label, visible: true } : c));
+          }
+          return [...prev, { id: 'race_religion', label, visible: true, align: 'left', minWidth: 135 }];
+        });
+        return;
+      }
+
+      const id = `custom_${Date.now()}`;
+      setColumns((prev) => [
+        ...prev,
+        { id, label, visible: true, align: 'left', minWidth: 140 },
+      ]);
+    },
+    [options.mode]
+  );
 
   const handleRemoveCustomColumn = useCallback((colId: string) => {
     setColumns((prev) => prev.filter((c) => c.id !== colId));
